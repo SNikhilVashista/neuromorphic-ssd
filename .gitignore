@@ -1,0 +1,17 @@
+# Python venv
+.venv/
+venv/
+
+# Pycache
+__pycache__/
+*.pyc
+
+# Checkpoints
+*.pth
+
+# VSCode
+.vscode/
+
+# Outputs
+inference_outputs/
+inference_outputs_sparse/
