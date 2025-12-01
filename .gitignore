@@ -1,17 +1,43 @@
-# Python venv
-.venv/
-venv/
-
-# Pycache
+# --- Python ---
 __pycache__/
 *.pyc
-
-# Checkpoints
+*.pyo
+*.pyd
+*.pkl
 *.pth
+*.pt
 
-# VSCode
+# --- Virtual Environment ---
+.venv/
+venv/
+ENV/
+env/
+
+# --- PyTorch / ML ---
+runs/
+checkpoints/
+*.ckpt
+*.log
+
+# --- Dataset / Raw Files ---
+*.h5
+*.npy
+*.npz
+dataset-raw/
+data/
+*.zip
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- VSCode ---
 .vscode/
 
-# Outputs
-inference_outputs/
-inference_outputs_sparse/
+# --- OS Files ---
+.DS_Store
+Thumbs.db
+
+# --- Build ---
+build/
+dist/
+*.egg-info/
