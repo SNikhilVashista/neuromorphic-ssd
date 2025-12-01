@@ -1,172 +1,231 @@
-Neuromorphic Object Detection using Faster R-CNN with Sparse and Gated Inference
+# Neuromorphic Object Detection with Faster R-CNN and Sparse-Gated Inference
 
-This repository contains an end-to-end pipeline for object detection on neuromorphic event camera data. The project adapts a standard Faster R-CNN (ResNet-50 FPN) detector to event-frame representations and introduces a lightweight Sparse and Gated inference mechanism designed to reduce computational overhead on modest GPUs such as the NVIDIA GTX 1650 Max-Q.
+This repository implements an end-to-end object detection pipeline for neuromorphic event camera data using Torchvision’s Faster R-CNN (ResNet-50 FPN). It introduces a Sparse-Gated Inference method designed to improve throughput on modest GPUs such as the NVIDIA GTX 1650 Max-Q.
 
-The emphasis of this work is on system performance, latency analysis, and exploiting event sparsity rather than achieving state-of-the-art accuracy.
+The primary focus is on benchmarking performance metrics such as average latency, tail latency (p95), and effective throughput, rather than maximizing accuracy.
 
-Project Overview
+---
 
-Event-based cameras output asynchronous polarity events instead of conventional image frames. This provides high temporal resolution, low latency, and sparse spatial information.
+## 1. Overview
+
+Neuromorphic event cameras output asynchronous ON/OFF events rather than conventional RGB frames. This allows:
+
+- High temporal resolution  
+- Low latency  
+- High dynamic range  
+- Sparse spatial activation (only pixel changes are transmitted)
 
 This project investigates:
 
-Whether a frame-based detector such as Faster R-CNN can be applied to event-frame representations.
+1. Whether frame-based detectors such as Faster R-CNN can operate effectively on stacked event frames.
+2. Whether event sparsity can be exploited to reduce inference costs.
 
-How inference latency behaves on a constrained GPU.
+The implementation consists of a baseline detector and a Sparse-Gated inference wrapper that dynamically avoids unnecessary computation based on input activity levels.
 
-Whether simple sparsity-aware techniques can improve throughput without modifying the detector architecture.
+---
 
-The work demonstrates a functioning multi-class event-frame detector and introduces a Sparse and Gated inference wrapper that conditionally runs the detector based on event activity.
+## 2. Repository Structure
 
-Key Features
-
-End-to-End Event Detection Pipeline:
-
-Event .h5 recordings converted into event frames
-
-Faster R-CNN performs detection
-
-Visualizations and benchmarking included
-
-Multi-Class Neuromorphic Detection:
-
-Classes: ball, bottle, foam, mirror, nest, tape
-
-Sparse and Gated Inference (Proposed):
-
-Measures frame activity using ON/OFF histograms
-
-Skips low-activity frames and reuses the last valid prediction
-
-Crops high-activity regions and runs detector on the crop
-
-Compute becomes proportional to event activity
-
-Repository Structure
-
+```text
 neuromorphic-ssd/
-src/dataset.py
-src/train_detector.py
-src/infer_and_time.py
-src/infer_sparse_gated.py
-src/check_labels.py
-inspect_sample.py
-test_gpu.py
-.gitignore
-README.md
+├── src/
+│   ├── dataset.py              # Data loading utilities
+│   ├── train_detector.py       # Training script
+│   ├── infer_and_time.py       # Full-frame inference with timing
+│   ├── infer_sparse_gated.py   # Sparse-Gated inference wrapper
+│   ├── check_labels.py         # Label consistency checks
+├── inspect_sample.py           # Visualization and inspection
+├── test_gpu.py                 # GPU capability testing
+├── .gitignore
+└── README.md
+```
 
-Installation
+---
 
-Clone the repository:
-git clone https://github.com/SNikhilVashista/neuromorphic-ssd
+## 3. Installation
 
+### Step 1: Clone the Repository
+
+```bash
+git clone https://github.com/SNikhilVashista/neuromorphic-ssd.git
 cd neuromorphic-ssd
+```
 
-Install dependencies:
-pip install -r requirements.txt
+### Step 2: Create and Activate Virtual Environment (Windows)
 
-(Optional) Use a virtual environment:
+```bash
 python -m venv .venv
 .venv\Scripts\activate
+```
 
-Dataset Preparation
+### Step 3: Install Python Dependencies
 
-Expected structure:
-data/
-train/
-ball_001.h5
-ball_001_bbox.npy
-val/
-test/
+```bash
+pip install -r requirements.txt
+```
 
-Each .h5 contains event frames with shape (T, 2, H, W).
-Each *_bbox.npy contains timestamped bounding boxes.
+---
 
-Paths can be configured in dataset.py or the training scripts.
+## 4. Dataset Format
 
-Training
+Expected directory layout:
 
-Train Faster R-CNN using:
+```text
+dataset-root/
+├── train/
+│   ├── ball_001.h5
+│   ├── ball_001_bbox.npy
+│   └── ...
+├── val/
+└── test/
+```
+
+### File Descriptions
+
+- `.h5`: Event tensors of shape `(T, 2, H, W)`  
+- `_bbox.npy`: Bounding boxes containing fields `(t, x, y, w, h, ...)`
+
+### Supported Object Classes
+
+- ball
+- bottle
+- foam
+- mirror
+- nest
+- tape
+
+> Note: Ensure consistent coordinate formats and timestamp definitions across dataset.
+
+---
+
+## 5. Training Procedure
+
+To train the Faster R-CNN model on event frames, execute:
+
+```bash
 python src/train_detector.py
+```
 
-Checkpoints are stored in:
+Checkpoints are automatically saved to:
+
+```text
 src/checkpoints/
+```
 
-Training is intended to produce a stable multi-class baseline.
+---
 
-Baseline Inference and Latency Measurement
+## 6. Baseline Inference and Latency
 
-Run full-frame inference:
+To evaluate full-frame inference performance:
+
+```bash
 python src/infer_and_time.py
+```
 
-Baseline results on GTX 1650 Max-Q (resolution 360x640):
+### Example Results (GTX 1650 Max-Q, Input: 360×640)
 
-Average latency: 348.53 ms per frame
+- Average latency per frame: 348.53 ms  
+- Effective throughput: 2.87 frames per second (FPS)
 
-Throughput: 2.87 FPS
+---
 
-This establishes the computational cost of dense detection.
+## 7. Sparse-Gated Inference
 
-Sparse and Gated Inference
+To enable sparsity-aware inference:
 
-Run sparsity-aware inference:
+```bash
 python src/infer_sparse_gated.py
+```
 
-Example results with ACT_THRESH = 0.02:
+### Methodology
 
-Skip rate: approx. 29 percent
+1. Compute input activity score.
+2. If activity < threshold, skip model inference and reuse previous result.
+3. If activity ≥ threshold:
+   - Extract a region-of-interest (ROI) crop around active pixels.
+   - Perform inference only on the cropped region.
+   - Remap predicted bounding boxes to full-frame coordinates.
 
-Detector time (active frames): approx. 127 ms
+---
 
-Total time (all frames): approx. 121 ms
+## 8. Sparse-Gated Benchmark Results
 
-Effective throughput: approx. 8.2 FPS
+Evaluation on 500 validation frames (360×640 resolution) with `ACT_THRESH = 0.02`:
 
-This demonstrates that simple gating can improve throughput without retraining the model.
+- Skip rate: 29.4%
+- Effective FPS: 8.23
+- Total inference time across all frames:
+  - Mean: 121.43 ms  
+  - 95th percentile (p95): 174.67 ms
+- Detector time (for frames that triggered inference):
+  - Mean: 127.49 ms  
+  - p95: 139.13 ms
 
-Results Summary
+### Performance Comparison
 
-Detection Behavior:
+| Method               | Avg Total (ms) | p95 Total (ms) | Effective FPS |
+|----------------------|----------------|----------------|----------------|
+| Full-frame baseline  | 348.53         | –              | 2.87           |
+| Sparse-Gated         | 121.43         | 174.67         | 8.23           |
 
-Correct multi-class detections on event frames
+---
 
-Stable bounding boxes for large objects
+## 9. Key Contributions
 
-System Insights:
+- Integrated support for two-channel neuromorphic event frames in Faster R-CNN
+- Sparse-Gated inference framework leveraging activity-based skipping and dynamic ROI cropping
+- System-level benchmarking on consumer-grade GPUs
+- Explicit transform control to avoid unintentional resolution scaling
+- Substantial speedup without altering the model architecture
 
-Torchvision performs internal resizing that can introduce a hidden performance bottleneck
+---
 
-Explicitly setting transform.min_size and transform.max_size stabilizes runtime
+## 10. Limitations
 
-Dense convolutional backbones dominate compute time
+- ResNet-50 FPN backbone is computationally intensive for real-time neuromorphic processing
+- ROI cropping becomes less efficient under globally active scenes
+- Frame skipping may cause delayed detection for objects that suddenly appear
+- Dataset is small and lacks cross-scene variability
 
-Contributions:
+---
 
-End-to-end multi-class detection on neuromorphic event data
+## 11. Future Directions
 
-Performance benchmark of Faster R-CNN on event frames using a constrained GPU
+- Replace backbone with lightweight networks (e.g., ResNet-18, MobileNet)
+- Explore one-stage detectors (e.g., SSD, YOLO) adapted to event frames
+- Improve ROI extraction using morphological operators or connected components
+- Investigate sparse convolutional models and event-native architectures
+- Incorporate short-term temporal aggregation or recurrent heads
 
-Sparse and Gated inference wrapper exploiting event sparsity
+---
 
-Identification and correction of internal resizing bottleneck in torchvision
+## Appendix: Benchmarking Best Practices
 
-Future Work
+To ensure valid GPU-based performance metrics:
 
-Explore lighter backbones such as ResNet-18 or MobileNet
+- Use `model.eval()` and `torch.no_grad()` during inference
+- Pre-warm the model with 50–100 dummy frames
+- Surround all timed code with `torch.cuda.synchronize()` to account for asynchronous execution
+- Report multiple statistics: average, median (p50), p95, and p99 latency
+- Distinguish between:
+  - End-to-end latency (including preprocessing and postprocessing)
+  - Model-only latency (pure inference)
 
-Evaluate one-stage detectors such as SSD or YOLO
+---
 
-Incorporate temporal models such as ConvLSTM
+## Example Commands
 
-Use sparse convolutional methods for event-native inference
+### Training
+```bash
+python src/train_detector.py
+```
 
-Apply connected components or hysteresis to improve ROI gating stability
+### Baseline Inference
+```bash
+python src/infer_and_time.py
+```
 
-License
-
-Add a license such as MIT, Apache 2.0, or GPL if desired.
-
-Acknowledgements
-
-This work was conducted as part of graduate research at Georgia State University.
-Thanks to faculty advisors and the neuromorphic vision community whose tools and datasets supported this project.
+### Sparse-Gated Inference
+```bash
+python src/infer_sparse_gated.py
+```
